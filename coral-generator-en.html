@@ -1,0 +1,943 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Coral Generator</title>
+<style>
+  :root{
+    --panel-bg:#161616;
+    --panel-fg:#ECEAE4;
+    --panel-fg-dim:#9C9890;
+    --accent:#D9603B;
+    --canvas-bg:#FFFFFF;
+    --stroke:#0A0A0A;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;height:100%;font-family:'Helvetica Neue',Arial,sans-serif;background:var(--panel-bg);}
+  .app{display:flex;height:100vh;width:100vw;overflow:hidden;}
+
+  .panel{
+    width:300px;min-width:300px;
+    background:var(--panel-bg);
+    color:var(--panel-fg);
+    padding:22px 20px 18px;
+    overflow-y:auto;
+    border-right:1px solid #2a2a2a;
+  }
+  .panel h1{
+    font-size:17px;
+    letter-spacing:.02em;
+    font-weight:600;
+    margin:0 0 4px;
+  }
+  .panel .sub{
+    font-size:12px;
+    color:var(--panel-fg-dim);
+    margin:0 0 20px;
+    line-height:1.5;
+  }
+  .group{margin-bottom:16px;}
+  .group label{
+    display:flex;justify-content:space-between;align-items:baseline;
+    font-size:12px;color:var(--panel-fg-dim);margin-bottom:6px;
+    letter-spacing:.01em;
+  }
+  .group label span.val{color:var(--panel-fg);font-weight:600;}
+  .numbox{
+    width:54px;background:#222;color:var(--panel-fg);border:1px solid #3a3a3a;
+    border-radius:4px;padding:2px 5px;font-size:12px;font-weight:600;text-align:right;
+    -moz-appearance:textfield;
+  }
+  .numbox::-webkit-outer-spin-button,.numbox::-webkit-inner-spin-button{-webkit-appearance:none;margin:0;}
+  .numwrap{display:inline-flex;align-items:center;gap:3px;}
+  .numwrap .suffix{color:var(--panel-fg-dim);font-size:11px;}
+  input[type=range]{
+    width:100%;height:3px;-webkit-appearance:none;background:#3a3a3a;border-radius:3px;outline:none;
+  }
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none;width:13px;height:13px;border-radius:50%;
+    background:var(--accent);cursor:pointer;border:2px solid #161616;
+  }
+  input[type=color]{
+    width:34px;height:24px;border:1px solid #3a3a3a;border-radius:4px;background:none;padding:0;cursor:pointer;
+  }
+  .row{display:flex;gap:10px;align-items:center;}
+  .row .colorblock{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--panel-fg-dim);}
+
+  hr{border:none;border-top:1px solid #2a2a2a;margin:18px 0;}
+
+  .btn{
+    width:100%;padding:10px 12px;border-radius:6px;border:none;
+    font-size:13px;font-weight:600;letter-spacing:.01em;cursor:pointer;
+    margin-bottom:8px;transition:opacity .15s;
+  }
+  .btn:hover{opacity:.85;}
+  .btn-primary{background:var(--accent);color:#fff;}
+  .btn-secondary{background:#2a2a2a;color:var(--panel-fg);}
+
+  .hint{font-size:11px;color:var(--panel-fg-dim);line-height:1.5;margin-top:14px;}
+
+  .canvas-wrap{
+    flex:1;display:flex;align-items:center;justify-content:center;
+    background:#0e0e0e;position:relative;
+  }
+  #coralSvg{
+    height:94vh;max-width:96%;cursor:crosshair;
+    box-shadow:0 10px 40px rgba(0,0,0,.5);
+  }
+  .seedTag{
+    position:absolute;bottom:14px;right:18px;font-size:11px;color:#666;
+    font-family:monospace;
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="panel">
+    <h1>Coral Generator</h1>
+    <p class="sub">Branching shapes growing from a single point. Click on the canvas to move the origin — rotation and perspective always pivot from the canvas center, no matter where you move the figure.</p>
+
+    <div class="group">
+      <label>Rays <span class="val" id="v-rays">8</span></label>
+      <input type="range" id="rays" min="3" max="30" step="1" value="8">
+    </div>
+
+    <div class="group">
+      <label>Length <span class="val" id="v-len">100%</span></label>
+      <input type="range" id="len" min="50" max="160" step="1" value="100">
+    </div>
+
+    <div class="group">
+      <label>Thickness <span class="val" id="v-width">100%</span></label>
+      <input type="range" id="width" min="40" max="200" step="1" value="100">
+    </div>
+
+    <div class="group">
+      <label style="cursor:pointer;" for="uniform">
+        <span style="display:flex;align-items:center;gap:8px;">
+          <input type="checkbox" id="uniform" checked style="width:auto;margin:0;">
+          Uniform thickness end to end
+        </span>
+      </label>
+    </div>
+
+    <div class="group">
+      <label>Curve style</label>
+      <select id="curveStyle" style="width:100%;background:#222;color:var(--panel-fg);border:1px solid #3a3a3a;border-radius:5px;padding:6px 8px;font-size:12px;">
+        <option value="smooth">Smooth curves</option>
+        <option value="zigzag">Smoothed zig-zag</option>
+      </select>
+    </div>
+
+    <div class="group">
+      <label>Straight rays <span class="val" id="v-straight">35%</span></label>
+      <input type="range" id="straightPct" min="0" max="100" step="1" value="35">
+    </div>
+
+    <div class="group">
+      <label>Straight-ray distribution</label>
+      <select id="straightDist" style="width:100%;background:#222;color:var(--panel-fg);border:1px solid #3a3a3a;border-radius:5px;padding:6px 8px;font-size:12px;">
+        <option value="grouped">Grouped (one side)</option>
+        <option value="spread">Spread out</option>
+      </select>
+    </div>
+
+    <div class="group">
+      <label>Waviness (amplitude) <span class="val" id="v-wav">60%</span></label>
+      <input type="range" id="wav" min="0" max="100" step="1" value="60">
+    </div>
+
+    <div class="group">
+      <label>Number of curves <span class="val" id="v-curvas">40%</span></label>
+      <input type="range" id="curvas" min="0" max="100" step="1" value="40">
+    </div>
+
+    <div class="group">
+      <label>Bend smoothing <span class="val" id="v-smooth">35%</span></label>
+      <input type="range" id="smoothbend" min="0" max="100" step="1" value="35">
+    </div>
+
+    <div class="group">
+      <label>Branching <span class="val" id="v-bif">0%</span></label>
+      <input type="range" id="bif" min="0" max="100" step="1" value="0">
+    </div>
+
+    <div class="group">
+      <label>Fan spread <span class="val" id="v-spread">360°</span></label>
+      <input type="range" id="spread" min="20" max="360" step="1" value="360">
+    </div>
+
+    <div class="group">
+      <label>Direction <span class="val" id="v-dir">-45°</span></label>
+      <input type="range" id="dir" min="-180" max="180" step="1" value="-45">
+    </div>
+
+    <hr>
+
+    <div class="group">
+      <label>Contain shape in</label>
+      <select id="containerShape" style="width:100%;background:#222;color:var(--panel-fg);border:1px solid #3a3a3a;border-radius:5px;padding:6px 8px;font-size:12px;">
+        <option value="none">No clipping</option>
+        <option value="ellipse">Oval / ellipse</option>
+        <option value="circle">Circle</option>
+        <option value="rect">Rectangle</option>
+        <option value="half-bottom">Half ellipse (flat bottom)</option>
+        <option value="half-top">Half ellipse (flat top)</option>
+        <option value="diamond">Diamond</option>
+        <option value="star">Star</option>
+        <option value="eye">Eye</option>
+        <option value="fan-point-down">Fan (point down)</option>
+      </select>
+    </div>
+
+    <div class="group">
+      <label>Container width <span class="val" id="v-cw">600px</span></label>
+      <input type="range" id="containerW" min="50" max="700" step="1" value="600">
+    </div>
+
+    <div class="group">
+      <label>Container height <span class="val" id="v-ch">420px</span></label>
+      <input type="range" id="containerH" min="50" max="1000" step="1" value="420">
+    </div>
+
+    <div class="group">
+      <label>Points (if star) <span class="val" id="v-starpts">5</span></label>
+      <input type="range" id="starPoints" min="3" max="12" step="1" value="5">
+    </div>
+
+    <hr>
+
+    <div class="group">
+      <label>Tilt X <span class="val" id="v-tiltx">0deg</span></label>
+      <input type="range" id="tiltX" min="-75" max="75" step="1" value="0">
+    </div>
+
+    <div class="group">
+      <label>Tilt Y <span class="val" id="v-tilty">0deg</span></label>
+      <input type="range" id="tiltY" min="-75" max="75" step="1" value="0">
+    </div>
+
+    <div class="group">
+      <label>Rotate Z <span class="val" id="v-rotz">0deg</span></label>
+      <input type="range" id="rotZ" min="-180" max="180" step="1" value="0">
+    </div>
+
+    <div class="group">
+      <label>Symmetry / mirror</label>
+      <select id="symmetry" style="width:100%;background:#222;color:var(--panel-fg);border:1px solid #3a3a3a;border-radius:5px;padding:6px 8px;font-size:12px;">
+        <option value="none">None (single figure)</option>
+        <option value="mirror2">Mirror x2 (horizontal)</option>
+        <option value="mirror2v">Mirror x2 (vertical)</option>
+        <option value="quad">Quad (4 mirrors)</option>
+      </select>
+    </div>
+
+    <div class="group">
+      <label>Mirror gap <span class="val" id="v-sep">0px</span></label>
+      <input type="range" id="mirrorSep" min="0" max="500" step="1" value="0">
+    </div>
+
+    <hr>
+
+    <div class="group">
+      <label style="cursor:pointer;" for="editTips">
+        <span style="display:flex;align-items:center;gap:8px;">
+          <input type="checkbox" id="editTips" style="width:auto;margin:0;">
+          Edit tips by hand
+        </span>
+      </label>
+    </div>
+    <button class="btn btn-secondary" id="resetTips">Reset moved tips</button>
+    <p class="hint">With "Edit tips by hand" on, a handle appears at the tip of every ray — drag it to reposition. It's kept even if you change other controls; "New variation" resets it.</p>
+
+    <div class="row" style="margin-bottom:14px;">
+      <div class="colorblock"><input type="color" id="fg" value="#b9883f"><span>Stroke</span></div>
+      <div class="colorblock"><input type="color" id="bg" value="#ffffff"><span>Background</span></div>
+    </div>
+
+    <button class="btn btn-primary" id="newVariation">New variation</button>
+    <button class="btn btn-secondary" id="dlSvg">Download SVG</button>
+    <button class="btn btn-secondary" id="dlPng">Download PNG</button>
+
+    <hr>
+
+    <div class="group">
+      <label>Saved stamps (max. 10)</label>
+      <select id="stampSelect" style="width:100%;background:#222;color:var(--panel-fg);border:1px solid #3a3a3a;border-radius:5px;padding:6px 8px;font-size:12px;">
+        <option value="">— none saved —</option>
+      </select>
+    </div>
+    <button class="btn btn-secondary" id="loadStamp">Load stamp</button>
+    <button class="btn btn-secondary" id="saveStamp">Save current figure</button>
+    <button class="btn btn-secondary" id="deleteStamp">Delete stamp</button>
+    <p class="hint" id="stampStatus"></p>
+
+    <p class="hint">Every time you move a control, the shape regenerates with the same seed, so you can fine-tune it. "New variation" changes the seed.</p>
+  </div>
+
+  <div class="canvas-wrap">
+    <svg id="coralSvg" viewBox="0 0 700 1000" xmlns="http://www.w3.org/2000/svg"></svg>
+    <div class="seedTag" id="seedTag"></div>
+  </div>
+</div>
+
+<script>
+const svg = document.getElementById('coralSvg');
+const W = 700, H = 1000;
+let origin = {x: 350, y: 500};
+let seed = 12345;
+let tipOffsets = {};         // rayIndex -> {dx,dy} manual tip nudge, persists across re-renders
+let baseTipPositions = {};   // rayIndex -> {x,y} where the tip would be with no manual nudge
+let finalTipPositions = {};  // rayIndex -> {x,y} where the tip actually ends up (base + nudge)
+let draggingRay = null;
+
+function mulberry32(a){
+  return function(){
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+
+function deg2rad(d){ return d*Math.PI/180; }
+
+// Generates one branch (and recursively its children) as a list of {points:[{x,y,w}...]}
+function genBranch(x0,y0,angle0,length,w0,depth,rng,opts,forceStraight){
+  const stepLen = 6;
+  const steps = Math.max(6, Math.round(length/stepLen));
+  const driftAmp = (opts.waviness/100) * (0.35 + rng()*0.55);
+  const curvasBase = 0.3 + (opts.curvas/100)*11;
+  const driftFreq = curvasBase * (0.7 + rng()*0.6);
+  const phase = rng()*Math.PI*2;
+  const isZigzag = !forceStraight && opts.curveStyle === 'zigzag';
+  const jitterStep = (forceStraight || isZigzag) ? 0 : (0.015 + (opts.waviness/100)*0.03);
+  let jitterAccum = 0;
+  let x = x0, y = y0;
+  const pts = [{x,y,w:w0}];
+  const out = [];
+
+  // Zigzag turn schedule: a series of step indices where the heading
+  // jumps to a new offset *relative to the branch's original direction*
+  // (angle0), eased in over `smoothSteps` steps. Because every target is
+  // measured from angle0 rather than accumulated, the branch oscillates
+  // back and forth around its own axis instead of drifting sideways.
+  let turnSchedule = [];
+  let targetAngle = angle0, fromAngle = angle0, toAngle = angle0;
+  let transStart = -999, transEnd = -999, turnIdx = 0;
+  if(isZigzag){
+    const numTurnsDesired = Math.max(1, Math.round(1 + (opts.curvas/100)*9));
+    const turnEvery = Math.max(4, Math.round(steps/(numTurnsDesired+1)));
+    let stepCursor = Math.max(3, Math.round(turnEvery*(0.5+rng()*0.5)));
+    let dir = rng()<0.5 ? -1 : 1;
+    while(stepCursor < steps-3){
+      const mag = driftAmp*(0.8+rng()*0.5);
+      turnSchedule.push({step:stepCursor, offset:dir*mag});
+      if(rng() < 0.85) dir = -dir;
+      stepCursor += Math.max(4, Math.round(turnEvery*(0.6+rng()*0.7)));
+    }
+  }
+
+  let bifSteps = [];
+  if(!forceStraight && depth < opts.maxDepth && length > opts.minBifurcateLength && rng() < opts.bifurcationChance){
+    bifSteps.push(Math.round(steps*(0.42+rng()*0.22)));
+    if(depth===0 && length > opts.minBifurcateLength*1.7 && rng() < opts.bifurcationChance*0.5){
+      bifSteps.push(Math.round(steps*(0.68+rng()*0.15)));
+    }
+  }
+
+  // Move forward step by step until the branch has actually advanced
+  // `length` along its original heading (angle0) — not just taken `steps`
+  // steps. More waviness/curves means more of each step is "spent" wiggling
+  // sideways instead of moving forward, so without this the branch would
+  // visibly shrink (curl up like a "churro") as amplitude increases. We cap
+  // the extra iterations generously so it can never run away.
+  const dirX = Math.sin(angle0), dirY = -Math.cos(angle0);
+  const maxSteps = steps*5;
+  let i = 0;
+  let fwd = 0;
+  while(fwd < length && i < maxSteps){
+    i++;
+    const t = Math.min(1, i/steps);
+    let angle;
+    if(forceStraight){
+      angle = angle0;
+    } else if(isZigzag){
+      if(turnIdx < turnSchedule.length && i === turnSchedule[turnIdx].step){
+        fromAngle = targetAngle;
+        targetAngle = angle0 + turnSchedule[turnIdx].offset;
+        toAngle = targetAngle;
+        transStart = i; transEnd = i + opts.smoothSteps;
+        turnIdx++;
+      }
+      if(i>=transStart && i<=transEnd){
+        const p = Math.min(1,(i-transStart)/Math.max(1,(transEnd-transStart)));
+        const eased = p<0.5 ? 2*p*p : 1-Math.pow(-2*p+2,2)/2;
+        angle = fromAngle + (toAngle-fromAngle)*eased;
+      } else {
+        angle = targetAngle;
+      }
+    } else {
+      jitterAccum = jitterAccum*0.85 + (rng()-0.5)*jitterStep;
+      angle = angle0 + driftAmp*Math.sin(phase + t*driftFreq*Math.PI*2) + jitterAccum;
+    }
+
+    const dx = Math.sin(angle), dy = -Math.cos(angle);
+    x += dx*stepLen; y += dy*stepLen;
+    let w;
+    if(opts.uniform){
+      w = w0 * (0.97 + rng()*0.06);
+    } else {
+      w = (w0*(1-t) + opts.tipWidth*t) * (0.95 + rng()*0.1);
+    }
+    if(w < 0.4) w = 0.4;
+    pts.push({x,y,w});
+    fwd = (x-x0)*dirX + (y-y0)*dirY;
+
+    if(bifSteps.includes(i) && i < steps-3){
+      const dir2 = rng()<0.5 ? -1 : 1;
+      const childAngle = angle + dir2*(opts.bifurcateAngleMin + rng()*opts.bifurcateAngleRange);
+      const remaining = length*(1-t);
+      const childLength = remaining*(0.5+rng()*0.35);
+      const childWidth = w0;
+      if(childLength > 16){
+        out.push(...genBranch(x,y,childAngle,childLength,childWidth,depth+1,rng,opts,forceStraight));
+      }
+    }
+  }
+  out.unshift({points:pts, w0:w0, straight: !!forceStraight});
+  return out;
+}
+
+function ribbonPath(points){
+  const left=[], right=[];
+  const n = points.length;
+  for(let i=0;i<n;i++){
+    const p = points[i];
+    const prev = points[Math.max(0,i-1)];
+    const next = points[Math.min(n-1,i+1)];
+    let tx = next.x-prev.x, ty = next.y-prev.y;
+    const len = Math.hypot(tx,ty) || 1;
+    tx/=len; ty/=len;
+    const px = -ty, py = tx;
+    const hw = p.w/2;
+    left.push([p.x+px*hw, p.y+py*hw]);
+    right.push([p.x-px*hw, p.y-py*hw]);
+  }
+  const all = left.concat(right.reverse());
+  return 'M' + all.map(pt=>pt[0].toFixed(2)+','+pt[1].toFixed(2)).join(' L') + ' Z';
+}
+
+function starPath(cx,cy,rx,ry,points,innerRatio){
+  const n = points*2;
+  const pts = [];
+  for(let i=0;i<n;i++){
+    const isOuter = i%2===0;
+    const rrx = isOuter ? rx : rx*innerRatio;
+    const rry = isOuter ? ry : ry*innerRatio;
+    const angle = -Math.PI/2 + i*Math.PI/points;
+    pts.push([cx+rrx*Math.cos(angle), cy+rry*Math.sin(angle)]);
+  }
+  return 'M' + pts.map(p=>p[0].toFixed(2)+','+p[1].toFixed(2)).join(' L') + ' Z';
+}
+
+const FOCAL = 1100; // perspective camera distance, in px
+
+// Projects a flat (z=0) point through rotateZ -> rotateX -> rotateY -> perspective
+// divide, pivoting on (cx,cy). Returns {x,y,scale} where scale is how much that
+// point grew/shrank, useful for foreshortening radii consistently.
+function project3D(x,y,cx,cy,tiltXdeg,tiltYdeg,rotZdeg,focal){
+  const rx = tiltXdeg*Math.PI/180, ry = tiltYdeg*Math.PI/180, rz = rotZdeg*Math.PI/180;
+  const dx = x-cx, dy = y-cy;
+  const dx1 = dx*Math.cos(rz) - dy*Math.sin(rz);
+  const dy1 = dx*Math.sin(rz) + dy*Math.cos(rz);
+  const dy2 = dy1*Math.cos(rx);
+  const dz2 = dy1*Math.sin(rx);
+  const dx3 = dx1*Math.cos(ry) + dz2*Math.sin(ry);
+  const dz3 = -dx1*Math.sin(ry) + dz2*Math.cos(ry);
+  const dy3 = dy2;
+  const scale = focal/(focal-dz3);
+  return {x: cx+dx3*scale, y: cy+dy3*scale, scale};
+}
+
+// Raw (un-projected) boundary points for each clip-container shape. Curved
+// edges are sampled finely so that after 3D projection they still read as
+// smooth curves; straight edges only need their corner points, since a
+// perspective projection of a straight line is still a straight line.
+function getClipBoundaryRaw(shape, ccx, ccy, rx, ry, starPoints){
+  const N = 72;
+  const pts = [];
+  if(shape === 'ellipse'){
+    for(let i=0;i<N;i++){ const a=i/N*2*Math.PI; pts.push({x:ccx+rx*Math.cos(a), y:ccy+ry*Math.sin(a)}); }
+  } else if(shape === 'circle'){
+    const r = Math.min(rx,ry);
+    for(let i=0;i<N;i++){ const a=i/N*2*Math.PI; pts.push({x:ccx+r*Math.cos(a), y:ccy+r*Math.sin(a)}); }
+  } else if(shape === 'rect'){
+    pts.push({x:ccx-rx,y:ccy-ry},{x:ccx+rx,y:ccy-ry},{x:ccx+rx,y:ccy+ry},{x:ccx-rx,y:ccy+ry});
+  } else if(shape === 'half-bottom'){
+    for(let i=0;i<=N;i++){ const a=Math.PI*(1-i/N); pts.push({x:ccx+rx*Math.cos(a), y:ccy-ry*Math.sin(a)}); }
+  } else if(shape === 'half-top'){
+    for(let i=0;i<=N;i++){ const a=Math.PI*(1-i/N); pts.push({x:ccx+rx*Math.cos(a), y:ccy+ry*Math.sin(a)}); }
+  } else if(shape === 'diamond'){
+    pts.push({x:ccx,y:ccy-ry},{x:ccx+rx,y:ccy},{x:ccx,y:ccy+ry},{x:ccx-rx,y:ccy});
+  } else if(shape === 'star'){
+    const n = starPoints*2;
+    for(let i=0;i<n;i++){
+      const isOuter = i%2===0;
+      const rrx = isOuter? rx : rx*0.45, rry = isOuter? ry : ry*0.45;
+      const angle = -Math.PI/2 + i*Math.PI/starPoints;
+      pts.push({x:ccx+rrx*Math.cos(angle), y:ccy+rry*Math.sin(angle)});
+    }
+  } else if(shape === 'eye'){
+    for(let i=0;i<=N/2;i++){
+      const t=i/(N/2);
+      const x=(1-t)*(1-t)*(ccx-rx)+2*(1-t)*t*ccx+t*t*(ccx+rx);
+      const y=(1-t)*(1-t)*ccy+2*(1-t)*t*(ccy-2*ry)+t*t*ccy;
+      pts.push({x,y});
+    }
+    for(let i=1;i<=N/2;i++){
+      const t=i/(N/2);
+      const x=(1-t)*(1-t)*(ccx+rx)+2*(1-t)*t*ccx+t*t*(ccx-rx);
+      const y=(1-t)*(1-t)*ccy+2*(1-t)*t*(ccy+2*ry)+t*t*ccy;
+      pts.push({x,y});
+    }
+  } else if(shape === 'fan-point-down'){
+    const domeR = rx;
+    const domeFlatY = ccy-ry+domeR;
+    const bottomY = ccy+ry;
+    for(let i=0;i<=N;i++){ const a=Math.PI*(1-i/N); pts.push({x:ccx+domeR*Math.cos(a), y:domeFlatY-domeR*Math.sin(a)}); }
+    pts.push({x:ccx, y:bottomY});
+  }
+  return pts;
+}
+
+function render(){
+  const numRays = +document.getElementById('rays').value;
+  const lenMult = (+document.getElementById('len').value)/100;
+  const widthMult = (+document.getElementById('width').value)/100;
+  const uniform = document.getElementById('uniform').checked;
+  const waviness = +document.getElementById('wav').value;
+  const curvas = +document.getElementById('curvas').value;
+  const curveStyle = document.getElementById('curveStyle').value;
+  const smoothPct = +document.getElementById('smoothbend').value;
+  const straightPct = +document.getElementById('straightPct').value;
+  const straightDist = document.getElementById('straightDist').value;
+  const bifurcationChance = (+document.getElementById('bif').value)/100;
+  const spread = +document.getElementById('spread').value;
+  const dirCenter = +document.getElementById('dir').value;
+  const containerShape = document.getElementById('containerShape').value;
+  const containerW = +document.getElementById('containerW').value;
+  const containerH = +document.getElementById('containerH').value;
+  const starPoints = +document.getElementById('starPoints').value;
+  const tiltX = +document.getElementById('tiltX').value;
+  const tiltY = +document.getElementById('tiltY').value;
+  const rotZ = +document.getElementById('rotZ').value;
+  const symmetry = document.getElementById('symmetry').value;
+  const mirrorSep = +document.getElementById('mirrorSep').value;
+  const fg = document.getElementById('fg').value;
+  const bg = document.getElementById('bg').value;
+
+  document.getElementById('v-rays').textContent = numRays;
+  document.getElementById('v-len').textContent = document.getElementById('len').value+'%';
+  document.getElementById('v-width').textContent = document.getElementById('width').value+'%';
+  document.getElementById('v-wav').textContent = waviness+'%';
+  document.getElementById('v-curvas').textContent = curvas+'%';
+  document.getElementById('v-smooth').textContent = smoothPct+'%';
+  document.getElementById('v-straight').textContent = straightPct+'%';
+  document.getElementById('v-bif').textContent = document.getElementById('bif').value+'%';
+  document.getElementById('v-spread').textContent = spread+'°';
+  document.getElementById('v-dir').textContent = dirCenter+'°';
+  document.getElementById('v-cw').textContent = containerW+'px';
+  document.getElementById('v-ch').textContent = containerH+'px';
+  document.getElementById('v-starpts').textContent = starPoints;
+  document.getElementById('v-tiltx').textContent = tiltX+'deg';
+  document.getElementById('v-tilty').textContent = tiltY+'deg';
+  document.getElementById('v-rotz').textContent = rotZ+'deg';
+  document.getElementById('v-sep').textContent = mirrorSep+'px';
+
+  const rng = mulberry32(seed);
+  const angleStart = deg2rad(dirCenter - spread/2);
+  const angleEnd = deg2rad(dirCenter + spread/2);
+
+  const baseLen = 500*lenMult;
+  const baseW = 16*widthMult;
+
+  const opts = {
+    waviness, curvas, curveStyle, smoothSteps: 1 + Math.round((smoothPct/100)*10),
+    bifurcationChance, uniform,
+    maxDepth: 2,
+    minBifurcateLength: 70,
+    bifurcateAngleMin: 0.32,
+    bifurcateAngleRange: 0.55,
+    tipWidth: 0.6
+  };
+
+  const isFullCircle = spread >= 359.999;
+  const denom = isFullCircle ? numRays : Math.max(numRays-1,1);
+  const straightCount = Math.round(numRays * straightPct/100);
+  const hasContainer = containerShape !== 'none';
+  const containerDiag = Math.hypot(containerW, containerH);
+  const ccx = W/2, ccy = H/2;
+
+  let allBranches = [];
+  let mainBranchIndexByRay = [];
+  for(let i=0;i<numRays;i++){
+    const t = numRays===1 ? 0 : i/denom;
+    const angle = angleStart + (angleEnd-angleStart)*t;
+    const length = hasContainer ? Math.max(baseLen, containerDiag*1.4) : baseLen;
+    const w0 = baseW;
+    let isStraight;
+    if(straightDist === 'grouped'){
+      isStraight = i < straightCount;
+    } else {
+      const prevCount = Math.floor((i*straightCount)/numRays);
+      const currCount = Math.floor(((i+1)*straightCount)/numRays);
+      isStraight = currCount > prevCount;
+    }
+    mainBranchIndexByRay[i] = allBranches.length;
+    allBranches.push(...genBranch(origin.x, origin.y, angle, length, w0, 0, rng, opts, isStraight));
+  }
+
+  let defsInner = '';
+  let clipAttr = '';
+  if(hasContainer){
+    const rx = containerW/2, ry = containerH/2;
+    const rawPts = getClipBoundaryRaw(containerShape, ccx, ccy, rx, ry, starPoints);
+    const projPts = rawPts.map(p=>project3D(p.x,p.y,ccx,ccy,tiltX,tiltY,rotZ,FOCAL));
+    const d = 'M' + projPts.map(p=>p.x.toFixed(2)+','+p.y.toFixed(2)).join(' L') + ' Z';
+    defsInner = `<defs><clipPath id="containerClip"><path d="${d}"></path></clipPath></defs>`;
+    clipAttr = ' clip-path="url(#containerClip)"';
+  }
+
+  // Build the figure content once (origin dot + all branch paths), with the
+  // 3D perspective baked directly into every coordinate so it survives export.
+  let figureContent = '';
+  const originR = baseW/2*1.05;
+  const op = project3D(origin.x, origin.y, ccx, ccy, tiltX, tiltY, rotZ, FOCAL);
+  figureContent += `<circle cx="${op.x.toFixed(2)}" cy="${op.y.toFixed(2)}" r="${(originR*op.scale).toFixed(2)}" fill="${fg}"></circle>`;
+  baseTipPositions = {};
+  finalTipPositions = {};
+  for(let idx=0; idx<allBranches.length; idx++){
+    const b = allBranches[idx];
+    if(b.points.length < 2) continue;
+    let pj = b.points.map(p=>{
+      const r = project3D(p.x, p.y, ccx, ccy, tiltX, tiltY, rotZ, FOCAL);
+      return {x:r.x, y:r.y, w:p.w};
+    });
+    const rayIdx = mainBranchIndexByRay.indexOf(idx);
+    if(rayIdx !== -1){
+      const tip = pj[pj.length-1];
+      baseTipPositions[rayIdx] = {x:tip.x, y:tip.y};
+      const off = tipOffsets[rayIdx];
+      if(off && (off.dx || off.dy)){
+        const n = pj.length;
+        pj = pj.map((p,k)=>{
+          const f = n>1 ? k/(n-1) : 1;
+          const ease = f*f; // anchored at the root, full nudge applied right at the tip
+          return {x:p.x+off.dx*ease, y:p.y+off.dy*ease, w:p.w};
+        });
+      }
+      const finalTip = pj[pj.length-1];
+      finalTipPositions[rayIdx] = {x:finalTip.x, y:finalTip.y};
+    }
+    if(uniform){
+      const d = 'M' + pj.map(p=>p.x.toFixed(2)+','+p.y.toFixed(2)).join(' L');
+      figureContent += `<path d="${d}" fill="none" stroke="${fg}" stroke-width="${b.w0.toFixed(2)}" stroke-linecap="${b.straight ? 'butt' : 'round'}" stroke-linejoin="round"></path>`;
+    } else {
+      figureContent += `<path d="${ribbonPath(pj)}" fill="${fg}" stroke="${fg}" stroke-width="0.6" stroke-linejoin="round"></path>`;
+    }
+  }
+
+  // Symmetry copies: each is a transform string reflecting about the canvas center.
+  // sx/sy = -1 flips across the vertical/horizontal axis through (ccx,ccy).
+  let copies = [{sx:1, sy:1}];
+  if(symmetry === 'mirror2'){
+    copies = [{sx:1,sy:1},{sx:-1,sy:1}];
+  } else if(symmetry === 'mirror2v'){
+    copies = [{sx:1,sy:1},{sx:1,sy:-1}];
+  } else if(symmetry === 'quad'){
+    copies = [{sx:1,sy:1},{sx:-1,sy:1},{sx:1,sy:-1},{sx:-1,sy:-1}];
+  }
+
+  let useEls = '';
+  const half = mirrorSep/2;
+  for(const c of copies){
+    // outward direction for this copy, based on which axis/axes it's flipped on
+    let dirX = 0, dirY = 0;
+    if(symmetry === 'mirror2'){ dirX = (c.sx===1? 1 : -1); }
+    else if(symmetry === 'mirror2v'){ dirY = (c.sy===1? 1 : -1); }
+    else if(symmetry === 'quad'){ dirX = (c.sx===1? 1 : -1); dirY = (c.sy===1? 1 : -1); }
+    const offX = dirX*half, offY = dirY*half;
+    // translate outward, then reflect about the canvas center (anchor stays the center)
+    const tf = `translate(${offX} ${offY}) translate(${ccx} ${ccy}) scale(${c.sx} ${c.sy}) translate(${-ccx} ${-ccy})`;
+    useEls += `<g transform="${tf}">${figureContent}</g>`;
+  }
+
+  let svgInner = `<rect x="0" y="0" width="${W}" height="${H}" fill="${bg}"></rect>` + defsInner;
+  svgInner += `<g${clipAttr}>`;
+  svgInner += useEls;
+  svgInner += '</g>';
+  if(document.getElementById('editTips').checked){
+    let handlesMarkup = '';
+    for(let i=0;i<numRays;i++){
+      const p = finalTipPositions[i];
+      if(!p) continue;
+      handlesMarkup += `<circle class="tip-handle" data-ray="${i}" cx="${p.x.toFixed(2)}" cy="${p.y.toFixed(2)}" r="9" fill="#D9603B" fill-opacity="0.9" stroke="#fff" stroke-width="1.5" style="cursor:grab;"></circle>`;
+    }
+    svgInner += `<g id="tipHandlesLayer">${handlesMarkup}</g>`;
+  }
+  svgInner += `<g id="canvasGuides" pointer-events="none">`
+    + `<line x1="0" y1="${H/2}" x2="${W}" y2="${H/2}" stroke="#ff3b3b" stroke-width="1" stroke-dasharray="5 6" opacity="0.35"></line>`
+    + `<line x1="${W/2}" y1="0" x2="${W/2}" y2="${H}" stroke="#ff3b3b" stroke-width="1" stroke-dasharray="5 6" opacity="0.35"></line>`
+    + `<circle cx="${W/2}" cy="${H/2}" r="4" fill="#ff3b3b" opacity="0.5"></circle>`
+    + `</g>`;
+  svg.innerHTML = svgInner;
+  document.getElementById('seedTag').textContent = 'seed '+seed;
+}
+
+// Wire up controls
+['rays','len','width','wav','curvas','smoothbend','straightPct','bif','spread','dir','containerW','containerH','starPoints','tiltX','tiltY','rotZ','mirrorSep'].forEach(id=>{
+  document.getElementById(id).addEventListener('input', render);
+});
+document.getElementById('uniform').addEventListener('change', render);
+document.getElementById('symmetry').addEventListener('change', render);
+document.getElementById('curveStyle').addEventListener('change', render);
+document.getElementById('straightDist').addEventListener('change', render);
+document.getElementById('containerShape').addEventListener('change', render);
+document.getElementById('fg').addEventListener('input', render);
+document.getElementById('bg').addEventListener('input', render);
+
+document.getElementById('newVariation').addEventListener('click', ()=>{
+  seed = Math.floor(Math.random()*1e9);
+  tipOffsets = {};
+  render();
+});
+
+document.getElementById('editTips').addEventListener('change', render);
+
+document.getElementById('resetTips').addEventListener('click', ()=>{
+  tipOffsets = {};
+  render();
+});
+
+svg.addEventListener('click', (e)=>{
+  if(e.target.closest('.tip-handle')) return;
+  if(document.getElementById('editTips').checked) return;
+  const rect = svg.getBoundingClientRect();
+  const px = (e.clientX-rect.left)/rect.width*W;
+  const py = (e.clientY-rect.top)/rect.height*H;
+  origin = {x:px, y:py};
+  render();
+});
+
+svg.addEventListener('pointerdown', (e)=>{
+  const handle = e.target.closest('.tip-handle');
+  if(!handle) return;
+  draggingRay = +handle.dataset.ray;
+  svg.setPointerCapture(e.pointerId);
+  e.stopPropagation();
+});
+
+svg.addEventListener('pointermove', (e)=>{
+  if(draggingRay === null) return;
+  const rect = svg.getBoundingClientRect();
+  const px = (e.clientX-rect.left)/rect.width*W;
+  const py = (e.clientY-rect.top)/rect.height*H;
+  const base = baseTipPositions[draggingRay];
+  if(base){
+    tipOffsets[draggingRay] = {dx: px-base.x, dy: py-base.y};
+    render();
+  }
+});
+
+svg.addEventListener('pointerup', ()=>{ draggingRay = null; });
+svg.addEventListener('pointercancel', ()=>{ draggingRay = null; });
+
+document.getElementById('dlSvg').addEventListener('click', ()=>{
+  const clean = svg.cloneNode(true);
+  const guides = clean.querySelector('#canvasGuides');
+  if(guides) guides.remove();
+  const handles = clean.querySelector('#tipHandlesLayer');
+  if(handles) handles.remove();
+  const serializer = new XMLSerializer();
+  const svgStr = '<?xml version="1.0" encoding="UTF-8"?>\n' + serializer.serializeToString(clean);
+  const blob = new Blob([svgStr], {type:'image/svg+xml;charset=utf-8'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = 'coral.svg'; a.click();
+  URL.revokeObjectURL(url);
+});
+
+// Inject an editable number field next to every slider, two-way synced.
+const numboxMap = {};
+document.querySelectorAll('input[type=range]').forEach(slider=>{
+  const group = slider.closest('.group');
+  if(!group) return;
+  const valSpan = group.querySelector('.val');
+  // detect the suffix (%, °, px, ...) from the current readout text
+  let suffix = '';
+  if(valSpan){
+    const m = valSpan.textContent.match(/[^\d.\-]+$/);
+    if(m) suffix = m[0];
+    valSpan.style.display = 'none'; // hide original readout; number box replaces it
+  }
+  const wrap = document.createElement('span');
+  wrap.className = 'numwrap';
+  const num = document.createElement('input');
+  num.type = 'number';
+  num.className = 'numbox';
+  num.min = slider.min; num.max = slider.max; num.step = slider.step;
+  num.value = slider.value;
+  wrap.appendChild(num);
+  if(suffix){
+    const sfx = document.createElement('span');
+    sfx.className = 'suffix';
+    sfx.textContent = suffix;
+    wrap.appendChild(sfx);
+  }
+  const label = group.querySelector('label');
+  if(label) label.appendChild(wrap);
+  numboxMap[slider.id] = num;
+
+  num.addEventListener('input', ()=>{
+    let v = parseFloat(num.value);
+    if(isNaN(v)) return;
+    slider.value = v;
+    slider.dispatchEvent(new Event('input', {bubbles:true}));
+  });
+  slider.addEventListener('input', ()=>{ num.value = slider.value; });
+});
+
+// --- Stamps: save/load up to 10 favorite parameter sets ---
+const STAMP_CONTROL_IDS = ['rays','len','width','straightPct','wav','curvas','smoothbend','bif',
+  'spread','dir','containerW','containerH','starPoints','tiltX','tiltY','rotZ','mirrorSep',
+  'uniform','curveStyle','straightDist','containerShape','symmetry','fg','bg'];
+
+function collectStampState(){
+  const state = {};
+  for(const id of STAMP_CONTROL_IDS){
+    const el = document.getElementById(id);
+    if(!el) continue;
+    state[id] = (el.type === 'checkbox') ? el.checked : el.value;
+  }
+  state._origin = {x: origin.x, y: origin.y};
+  state._tipOffsets = tipOffsets;
+  return state;
+}
+
+function applyStampState(state){
+  for(const id of STAMP_CONTROL_IDS){
+    const el = document.getElementById(id);
+    if(!el || !(id in state)) continue;
+    if(el.type === 'checkbox') el.checked = state[id];
+    else el.value = state[id];
+    if(numboxMap[id]) numboxMap[id].value = state[id];
+  }
+  if(state._origin) origin = {x: state._origin.x, y: state._origin.y};
+  tipOffsets = state._tipOffsets || {};
+  render();
+}
+
+function setStampStatus(msg){
+  const el = document.getElementById('stampStatus');
+  if(el) el.textContent = msg;
+}
+
+async function refreshStampList(){
+  const select = document.getElementById('stampSelect');
+  select.innerHTML = '<option value="">— none saved —</option>';
+  try{
+    const res = await window.storage.list('stamp:');
+    const keys = (res && res.keys) ? res.keys : [];
+    for(const k of keys){
+      try{
+        const item = await window.storage.get(k);
+        const data = JSON.parse(item.value);
+        const opt = document.createElement('option');
+        opt.value = k;
+        opt.textContent = data.name || k;
+        select.appendChild(opt);
+      }catch(e){ /* skip unreadable entry */ }
+    }
+  }catch(e){ /* no stamps saved yet, or storage unavailable */ }
+}
+
+document.getElementById('saveStamp').addEventListener('click', async ()=>{
+  try{
+    const res = await window.storage.list('stamp:');
+    const count = (res && res.keys) ? res.keys.length : 0;
+    if(count >= 10){
+      setStampStatus('You already have 10 saved stamps. Delete one before saving another.');
+      return;
+    }
+  }catch(e){}
+  const name = prompt('Name for this stamp:', 'Figure '+ (new Date()).toLocaleTimeString());
+  if(!name) return;
+  try{
+    await window.storage.set('stamp:'+Date.now(), JSON.stringify({name, state: collectStampState()}));
+    await refreshStampList();
+    setStampStatus('Saved as "'+name+'".');
+  }catch(e){
+    setStampStatus('Could not save the stamp.');
+  }
+});
+
+document.getElementById('loadStamp').addEventListener('click', async ()=>{
+  const key = document.getElementById('stampSelect').value;
+  if(!key){ setStampStatus('Pick a stamp from the list first.'); return; }
+  try{
+    const item = await window.storage.get(key);
+    const data = JSON.parse(item.value);
+    applyStampState(data.state);
+    setStampStatus('Loaded "'+(data.name||key)+'".');
+  }catch(e){
+    setStampStatus('Could not load that stamp.');
+  }
+});
+
+document.getElementById('deleteStamp').addEventListener('click', async ()=>{
+  const key = document.getElementById('stampSelect').value;
+  if(!key){ setStampStatus('Pick a stamp from the list first.'); return; }
+  try{
+    await window.storage.delete(key);
+    await refreshStampList();
+    setStampStatus('Stamp deleted.');
+  }catch(e){
+    setStampStatus('Could not delete it.');
+  }
+});
+
+refreshStampList();
+
+document.getElementById('dlPng').addEventListener('click', ()=>{
+  const clean = svg.cloneNode(true);
+  const guides = clean.querySelector('#canvasGuides');
+  if(guides) guides.remove();
+  const handles = clean.querySelector('#tipHandlesLayer');
+  if(handles) handles.remove();
+  const serializer = new XMLSerializer();
+  const svgStr = serializer.serializeToString(clean);
+  const blob = new Blob([svgStr], {type:'image/svg+xml;charset=utf-8'});
+  const url = URL.createObjectURL(blob);
+  const img = new Image();
+  img.onload = function(){
+    const scale = 2.5;
+    const canvas = document.createElement('canvas');
+    canvas.width = W*scale; canvas.height = H*scale;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(img,0,0,canvas.width,canvas.height);
+    URL.revokeObjectURL(url);
+    canvas.toBlob(function(pngBlob){
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(pngBlob);
+      a.download = 'coral.png';
+      a.click();
+    });
+  };
+  img.src = url;
+});
+
+render();
+</script>
+</body>
+</html>
